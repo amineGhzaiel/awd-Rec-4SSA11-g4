@@ -1,0 +1,79 @@
+server:
+  port: 8083
+  address: 0.0.0.0
+
+spring:
+  application:
+    # Nom enregistre dans Eureka (la gateway route /api/annonces/** vers lb://ANNONCES-SERVICE)
+    name: annonces-service
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/annonces_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
+  rabbitmq:
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    host: ${RABBIT_HOST:${EUREKA_HOST:10.139.33.100}}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:jobboard}
+    password: ${RABBIT_PASSWORD:jobboard}
+
+jwt:
+  # Tokens issued by Keycloak (public address), keys read through its gateway
+  issuer: ${KEYCLOAK_URL:http://localhost:8098}/realms/jobboard
+  jwks-url: ${KEYCLOAK_INTERNAL_URL:${KEYCLOAK_URL:http://localhost:8098}}/realms/jobboard/protocol/openid-connect/certs
+  # Etat actif/desactive, pilote depuis la page Eureka
+  status-url: http://${EUREKA_HOST:10.139.33.100}:8761/jwt/status
+  # JWT actif : le parametre recruteurId est remplace par l'id du compte connecte (claim sub)
+  identity-param: recruteurId
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://${EUREKA_HOST:10.139.33.100}:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    # ZT_IP env var overrides the default — set it to the IP shown by
+    # `zerotier-cli listnetworks` on this PC (my-first-network).
+    ip-address: ${ZT_IP:10.139.33.248}
+    instance-id: ${spring.application.name}:${eureka.instance.ip-address}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    metadata-map:
+      # La gateway cree sa route automatiquement a partir de cette metadonnee
+      # (/api/annonces/** -> ANNONCES-SERVICE). Aucune configuration cote gateway.
+      gateway-path: /api/annonces/**
+
+management:
+  health:
+    rabbit:
+      # A RabbitMQ outage must not take the service DOWN in Eureka
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# Swagger via la gateway partagee (http://10.139.33.100:8080/annonces/swagger-ui/index.html)
+# ATTENTION : springdoc est au niveau RACINE (pas d'indentation)
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

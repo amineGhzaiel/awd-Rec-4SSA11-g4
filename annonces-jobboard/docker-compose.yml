@@ -1,0 +1,78 @@
+# Docker du projet Annonces : service + sa gateway + sa base MySQL
+#
+# 1. Une seule fois :   docker network create jobboard
+# 2. Eureka + RabbitMQ + gateway commune :   docker compose up -d --build   (dossier microservices)
+# 3. Ce projet :        docker compose up -d --build
+#
+# Projet lance sur un AUTRE PC que celui d'Eureka : definir avant de demarrer
+#   EUREKA_HOST = IP ZeroTier du PC qui heberge Eureka et RabbitMQ
+#   ZT_IP       = IP ZeroTier de CE PC
+#   KEYCLOAK_URL = http://<IP ZeroTier du PC de Keycloak>:8098
+# puis : docker compose -f docker-compose.yml -f docker-compose.equipe.yml up -d --build
+name: jobboard-annonces
+
+services:
+  annonces-service-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: annonces_db
+    volumes:
+      - annonces_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  annonces-service:
+    build: ./annonces-service
+    depends_on:
+      annonces-service-db:
+        condition: service_healthy
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      RABBIT_HOST: ${RABBIT_HOST:-${EUREKA_HOST:-rabbitmq}}
+      ZT_IP: annonces-service
+      # Adresse publique (emetteur des tokens) / adresse dans le reseau Docker
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:8098}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_URL:-http://keycloak-gateway:8098}
+      SPRING_DATASOURCE_URL: "jdbc:mysql://annonces-service-db:3306/annonces_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    # Interne au reseau Docker (voir docker-compose.equipe.yml pour plusieurs PC)
+    expose:
+      - "8083"
+    healthcheck:
+      # L'image n'a pas forcement curl : requete HTTP en bash sur /actuator/health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    restart: on-failure
+
+  annonces-gateway:
+    build: ./api-gateway
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      ZT_IP: ${ZT_IP:-annonces-gateway}
+    ports:
+      - "8090:8090"
+    healthcheck:
+      # L'image n'a pas forcement curl : requete HTTP en bash sur /actuator/health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8090 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    restart: on-failure
+
+volumes:
+  annonces_db_data:
+
+networks:
+  default:
+    name: jobboard
+    external: true

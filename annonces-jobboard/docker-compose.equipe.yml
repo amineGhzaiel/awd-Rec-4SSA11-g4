@@ -1,0 +1,8 @@
+# A ajouter a docker-compose.yml seulement si les projets tournent sur PLUSIEURS PC (ZeroTier) :
+# les services des autres PC doivent alors joindre celui-ci directement.
+services:
+  annonces-service:
+    environment:
+      ZT_IP: ${ZT_IP:?definir ZT_IP = IP ZeroTier de ce PC}
+    ports:
+      - "8083:8083"
