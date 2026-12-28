@@ -1,0 +1,53 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: annonces-gateway
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: false   # on n'utilise pas /<service-id>/** : nos routes viennent des metadonnees Eureka
+      routes:
+        - id: annonces-docs
+          uri: lb://ANNONCES-SERVICE
+          predicates:
+            - Path=/annonces/v3/api-docs/**
+          filters:
+            - StripPrefix=1
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://${EUREKA_HOST:10.139.33.100}:8761/eureka/
+    registry-fetch-interval-seconds: 5   # la gateway decouvre vite les nouveaux services
+  instance:
+    prefer-ip-address: true
+    ip-address: ${ZT_IP:10.139.33.248}
+    instance-id: ${spring.application.name}:${eureka.instance.ip-address}:${server.port}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    gateway:
+      enabled: true
+
+jobboard:
+  security:
+    # Meme secret que celui du service Identite (HS256)
+    jwt-secret: ${JWT_SECRET:change-me-change-me-change-me-change-me-0123456789}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:4200}   # frontend Angular
+  routing:
+    refresh-delay-ms: 30000
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: Annonces
+        url: /annonces/v3/api-docs
