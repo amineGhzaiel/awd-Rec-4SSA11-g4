@@ -1,0 +1,7 @@
+com\awd\rendezvous\client\CandidatureClient.class
+com\awd\rendezvous\security\JwtAuthFilter.class
+com\awd\rendezvous\config\IntegrationConfig.class
+com\awd\rendezvous\client\CompteClient.class
+com\awd\rendezvous\security\JwtState.class
+com\awd\rendezvous\security\JwtAuthFilter$IdentityRequest.class
+com\awd\rendezvous\service\NotificationPublisher.class
