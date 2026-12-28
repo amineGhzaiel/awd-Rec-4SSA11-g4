@@ -1,0 +1,60 @@
+# Docker du projet Depot Candidatures : service + sa gateway + son frontend
+#
+# 1. Une seule fois :   docker network create jobboard
+# 2. Eureka + RabbitMQ + gateway commune :   docker compose up -d --build   (dossier microservices)
+# 3. Ce projet :        docker compose up -d --build
+#
+# Projet lance sur un AUTRE PC que celui d'Eureka : definir avant de demarrer
+#   EUREKA_HOST = IP ZeroTier du PC qui heberge Eureka et RabbitMQ
+#   ZT_IP       = IP ZeroTier de CE PC
+#   KEYCLOAK_URL = http://<IP ZeroTier du PC de Keycloak>:8098
+# puis : docker compose -f docker-compose.yml -f docker-compose.equipe.yml up -d --build
+name: jobboard-depot
+
+services:
+  depot-condidature:
+    build: ./depot_condidature
+    # Contient MONGO_PASSWORD=... (jamais dans le projet)
+    env_file:
+      - ${JOBBOARD_SECRETS:-${USERPROFILE:-${HOME}}/.jobboard/secrets.properties}
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      RABBIT_HOST: ${RABBIT_HOST:-${EUREKA_HOST:-rabbitmq}}
+      ZT_IP: depot-condidature
+      # Adresse publique (emetteur des tokens) / adresse dans le reseau Docker
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:8098}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_URL:-http://keycloak-gateway:8098}
+    # Interne au reseau Docker (voir docker-compose.equipe.yml pour plusieurs PC)
+    expose:
+      - "8010"
+    restart: on-failure
+
+  depot-gateway:
+    build: ./api-gateway
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      ZT_IP: ${ZT_IP:-depot-gateway}
+    ports:
+      - "8091:8091"
+    restart: on-failure
+
+  depot-frontend:
+    build: ./frontend
+    environment:
+      # Vide = gateways du reseau Docker ; sinon ex. http://10.139.33.x:8094
+      GATEWAY_USER: ${GATEWAY_USER:-}
+      GATEWAY_ANNONCES: ${GATEWAY_ANNONCES:-}
+      GATEWAY_DOSSIER: ${GATEWAY_DOSSIER:-}
+      GATEWAY_FAVORIS: ${GATEWAY_FAVORIS:-}
+      GATEWAY_DEPOT: ${GATEWAY_DEPOT:-}
+      GATEWAY_RENDEZVOUS: ${GATEWAY_RENDEZVOUS:-}
+      GATEWAY_COMMUNE: ${GATEWAY_COMMUNE:-}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:8098}
+    ports:
+      - "4205:4205"
+    restart: on-failure
+
+networks:
+  default:
+    name: jobboard
+    external: true
