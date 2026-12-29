@@ -1,0 +1,53 @@
+server:
+  port: 8094
+  address: 0.0.0.0
+
+spring:
+  application:
+    name: user-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: user-service
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/api/comptes/**,/api/auth/**
+            - id: user-service-docs
+              uri: lb://USER-SERVICE
+              predicates:
+                - Path=/user/v3/api-docs/**
+              filters:
+                - StripPrefix=1
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins:
+                  - http://localhost:4200
+                allowed-methods: '*'
+                allowed-headers: '*'
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://${EUREKA_HOST:localhost}:8761/eureka/
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    ip-address: ${ZT_IP:10.139.33.100}
+    instance-id: ${spring.application.name}:${eureka.instance.ip-address}:${server.port}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# http://localhost:8094/swagger-ui.html
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: User
+        url: /user/v3/api-docs

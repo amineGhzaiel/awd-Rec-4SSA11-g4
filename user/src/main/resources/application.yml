@@ -1,0 +1,84 @@
+server:
+  port: 8084
+  address: 0.0.0.0
+
+spring:
+  application:
+    name: user-service
+  config:
+    import: "optional:file:${user.home}/.jobboard/secrets.properties"
+  mongodb:
+    # Same MongoDB Atlas cluster as microservices (MONGO_URI), own database: users_db
+    # Password: MONGO_PASSWORD, read from ~/.jobboard/secrets.properties (or env var), never stored here
+    uri: ${MONGO_URI:mongodb+srv://mohameddfaress43_db_user:${MONGO_PASSWORD:not-set}@cluster0.vurousf.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0}
+    database: ${USER_DB:users_db}
+  data:
+    mongodb:
+      auto-index-creation: true
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 2000
+            read-timeout: 5000
+  rabbitmq:
+    host: ${RABBIT_HOST:${EUREKA_HOST:localhost}}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:jobboard}
+    password: ${RABBIT_PASSWORD:jobboard}
+
+jwt:
+  # Tokens issued by Keycloak (public address), keys read through its gateway
+  issuer: ${KEYCLOAK_URL:http://localhost:8098}/realms/jobboard
+  jwks-url: ${KEYCLOAK_INTERNAL_URL:${KEYCLOAK_URL:http://localhost:8098}}/realms/jobboard/protocol/openid-connect/certs
+  # Current on/off state, toggled from the Eureka page
+  status-url: http://${EUREKA_HOST:localhost}:8761/jwt/status
+
+keycloak:
+  # user-service creates the accounts in Keycloak with this client (service account)
+  url: ${KEYCLOAK_INTERNAL_URL:${KEYCLOAK_URL:http://localhost:8098}}
+  realm: jobboard
+  client-id: jobboard-user-service
+  # KEYCLOAK_CLIENT_SECRET is read from ~/.jobboard/secrets.properties, never stored here
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:not-set}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://${EUREKA_HOST:localhost}:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+    healthcheck:
+      enabled: true
+  instance:
+    prefer-ip-address: true
+    ip-address: ${ZT_IP:10.139.33.100}
+    instance-id: ${spring.application.name}:${eureka.instance.ip-address}:${server.port}
+    lease-renewal-interval-in-seconds: 15
+    lease-expiration-duration-in-seconds: 45
+
+management:
+  health:
+    rabbit:
+      # A RabbitMQ outage must not take the service DOWN in Eureka
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,loggers
+  endpoint:
+    health:
+      show-details: when-authorized
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    version: 1.0.0
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

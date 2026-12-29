@@ -1,0 +1,58 @@
+# Docker du projet User : service + sa gateway
+#
+# 1. Une seule fois :   docker network create jobboard
+# 2. Eureka + RabbitMQ + gateway commune :   docker compose up -d --build   (dossier microservices)
+# 3. Ce projet :        docker compose up -d --build
+#
+# Projet lance sur un AUTRE PC que celui d'Eureka : definir avant de demarrer
+#   EUREKA_HOST = IP ZeroTier du PC qui heberge Eureka et RabbitMQ
+#   ZT_IP       = IP ZeroTier de CE PC
+#   KEYCLOAK_URL = http://<IP ZeroTier du PC de Keycloak>:8098
+# puis : docker compose -f docker-compose.yml -f docker-compose.equipe.yml up -d --build
+name: jobboard-user
+
+services:
+  user-service:
+    build: .
+    # Contient MONGO_PASSWORD=... (jamais dans le projet)
+    env_file:
+      - ${JOBBOARD_SECRETS:-${USERPROFILE:-${HOME}}/.jobboard/secrets.properties}
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      RABBIT_HOST: ${RABBIT_HOST:-${EUREKA_HOST:-rabbitmq}}
+      ZT_IP: user-service
+      # Adresse publique (emetteur des tokens) / adresse dans le reseau Docker
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:8098}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_URL:-http://keycloak-gateway:8098}
+    # Interne au reseau Docker (voir docker-compose.equipe.yml pour plusieurs PC)
+    expose:
+      - "8084"
+    healthcheck:
+      # L'image n'a pas forcement curl : requete HTTP en bash sur /actuator/health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8084 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    restart: on-failure
+
+  user-gateway:
+    build: ./api-gateway
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      ZT_IP: ${ZT_IP:-user-gateway}
+    ports:
+      - "8094:8094"
+    healthcheck:
+      # L'image n'a pas forcement curl : requete HTTP en bash sur /actuator/health
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8094 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    restart: on-failure
+
+networks:
+  default:
+    name: jobboard
+    external: true
