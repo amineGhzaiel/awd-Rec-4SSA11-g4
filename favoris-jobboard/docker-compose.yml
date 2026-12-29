@@ -1,0 +1,80 @@
+# Docker du projet Favoris : service + sa gateway + son frontend + sa base MySQL
+#
+# 1. Une seule fois :   docker network create jobboard
+# 2. Eureka + RabbitMQ + gateway commune :   docker compose up -d --build   (dossier microservices)
+# 3. Ce projet :        docker compose up -d --build
+#
+# Projet lance sur un AUTRE PC que celui d'Eureka : definir avant de demarrer
+#   EUREKA_HOST = IP ZeroTier du PC qui heberge Eureka et RabbitMQ
+#   ZT_IP       = IP ZeroTier de CE PC
+#   KEYCLOAK_URL = http://<IP ZeroTier du PC de Keycloak>:8098
+# puis : docker compose -f docker-compose.yml -f docker-compose.equipe.yml up -d --build
+name: jobboard-favoris
+
+services:
+  favoris-service-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: favoris_db
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  favoris-service:
+    build: ./favoris
+    depends_on:
+      favoris-service-db:
+        condition: service_healthy
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      RABBIT_HOST: ${RABBIT_HOST:-${EUREKA_HOST:-rabbitmq}}
+      ZT_IP: favoris-service
+      # Adresse publique (emetteur des tokens) / adresse dans le reseau Docker
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:8098}
+      KEYCLOAK_INTERNAL_URL: ${KEYCLOAK_URL:-http://keycloak-gateway:8098}
+      SPRING_DATASOURCE_URL: "jdbc:mysql://favoris-service-db:3306/favoris_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+    # Interne au reseau Docker (voir docker-compose.equipe.yml pour plusieurs PC)
+    expose:
+      - "8088"
+    restart: on-failure
+
+  favoris-gateway:
+    build: ./gateway
+    environment:
+      EUREKA_HOST: ${EUREKA_HOST:-eureka-server}
+      ZT_IP: ${ZT_IP:-favoris-gateway}
+    ports:
+      - "8085:8085"
+    restart: on-failure
+
+  favoris-frontend:
+    build: ./frontend
+    environment:
+      # Vide = gateways du reseau Docker ; sinon ex. http://10.139.33.x:8094
+      GATEWAY_USER: ${GATEWAY_USER:-}
+      GATEWAY_ANNONCES: ${GATEWAY_ANNONCES:-}
+      GATEWAY_DOSSIER: ${GATEWAY_DOSSIER:-}
+      GATEWAY_FAVORIS: ${GATEWAY_FAVORIS:-}
+      GATEWAY_DEPOT: ${GATEWAY_DEPOT:-}
+      GATEWAY_RENDEZVOUS: ${GATEWAY_RENDEZVOUS:-}
+      GATEWAY_COMMUNE: ${GATEWAY_COMMUNE:-}
+      KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:8098}
+    ports:
+      - "4204:4204"
+    restart: on-failure
+
+volumes:
+  db_data:
+
+networks:
+  default:
+    name: jobboard
+    external: true
